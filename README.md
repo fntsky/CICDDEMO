@@ -1,5 +1,7 @@
 # LabBorrow · 实验设备借用管理系统
 
+[![CI/CD](https://github.com/fntsky/CICDDEMO/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/fntsky/CICDDEMO/actions/workflows/ci-cd.yml)
+
 按《实验设备借用管理系统 · 接口文档 v1.0》实现的完整前后端项目。后端使用 Go 标准库 `net/http`，数据落在 SQLite；前端是一个无外部依赖的单页应用，已经通过 `go:embed` 编进同一个 Linux 可执行文件。
 
 - 已实现契约中的全部 **12 个端点**
@@ -163,6 +165,9 @@ rm -f data/labborrow.db data/labborrow.db-wal data/labborrow.db-shm
 │   └── embed.go
 ├── scripts/
 │   └── acceptance.sh               # 76 项 HTTP 契约验收
+├── deploy/
+│   └── remote-deploy.sh            # 远端安装、健康检查与回滚
+├── .github/workflows/ci-cd.yml     # GitHub Actions CI/CD
 ├── docs/
 │   ├── acceptance.http             # 手工联调示例
 │   └── screenshots/                # 当前干净种子数据下的页面截图
@@ -208,13 +213,63 @@ cd /mnt/e/code/CICDDEMO
 BASE_URL=http://127.0.0.1:8090 ./scripts/acceptance.sh
 ```
 
-## 构建产物
+## CI/CD
+
+工作流文件：[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)。
+
+### 触发流程
+
+| 事件 | 自动行为 |
+|---|---|
+| 任意分支 push | 代码格式检查 + `go vet` + `go test -race` + HTTP 契约验收 + 构建 Linux amd64 |
+| Pull Request | 同上；不部署 |
+| 推送到 `main` | 以上全部通过后，自动上传二进制并通过 SSH 部署 |
+| 手动 `workflow_dispatch`（main） | 重新执行测试、构建和部署 |
+
+测试任务会用临时 SQLite 启动真实服务，然后运行 `scripts/acceptance.sh` 的 76 项 HTTP 契约检查。构建任务使用 `CGO_ENABLED=1 GOOS=linux GOARCH=amd64` 生成带内嵌前端的 Linux 二进制，并以 artifact 形式传给部署任务。
+
+### 部署目标与方式
+
+- 主机：`fantasky@8.163.2.144`
+- 目录：`/home/fantasky/labborrow`
+- 进程：`bin/labborrow`，由 `nohup` 托管，PID 写入 `labborrow.pid`
+- 数据库：`data/labborrow.db`（部署时保留，不覆盖）
+- 日志：`logs/server.log`
+- 发布标记：`RELEASE`（值为提交 SHA）
+- 部署脚本：[deploy/remote-deploy.sh](deploy/remote-deploy.sh)
+
+部署脚本会先启动新二进制并做本机健康检查；失败时会输出日志并尝试回滚到上一个二进制。公网检查仅作提示：应用在远端正常监听，但公网 8080 是否可达还取决于云厂商安全组/防火墙。
+
+### 必要的 GitHub Secret
+
+仓库已设置：
+
+| Secret | 用途 |
+|---|---|
+| `DEPLOY_SSH_PASSWORD` | SSH 密码。仅由 Actions 部署步骤通过 `sshpass -e` 读取，不写入仓库。 |
+
+SSH 主机公钥在 workflow 中固定（pin），同时固定 `curve25519-sha256` KEX，避免默认 KEX 在当前网络路径上的握手卡顿。公网部署地址为 `http://8.163.2.144:8080`，需要在云安全组放行 TCP 8080。
+
+### 手动查看 / 停止远端服务
+
+```bash
+ssh fantasky@8.163.2.144
+cat ~/labborrow/labborrow.pid
+kill "$(cat ~/labborrow/labborrow.pid)"
+tail -f ~/labborrow/logs/server.log
+```
+
+> 本项目的部署进程使用 `nohup` + PID 文件，不会在服务器重启后自动拉起。如果需要 systemd、域名或 HTTPS，可在此基础上继续接入。也建议将 SSH 密码认证逐步替换为专用部署密钥。
+
+## 本地构建产物
 
 `bin/labborrow` 是在 WSL2 的 `Ubuntu-24.04` 中编译的 Linux amd64 可执行文件，前端资源已嵌入。可以把它复制到同架构的 Linux 服务器上直接运行（需保持运行时数据目录可写）：
 
 ```bash
 DB_PATH=/var/lib/labborrow/labborrow.db ADDR=:8080 ./labborrow
 ```
+
+GitHub Actions 的构建任务会生成同规格的 `labborrow-linux-amd64` artifact。
 
 ## 备注
 

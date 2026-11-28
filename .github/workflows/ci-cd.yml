@@ -1,0 +1,248 @@
+name: CI/CD
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test and contract checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Install test utilities
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq jq
+          fi
+
+      - name: Check formatting
+        run: |
+          files="$(gofmt -l ./cmd ./internal ./web/embed.go)"
+          if [[ -n "$files" ]]; then
+            echo "::error title=gofmt needed::The following Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit and integration tests
+        run: go test -race ./... -count=1
+
+      - name: Build test binary
+        run: go build -trimpath -o "$RUNNER_TEMP/labborrow-ci" ./cmd/server
+
+      - name: HTTP contract acceptance
+        run: |
+          set -euo pipefail
+          DB_PATH="$RUNNER_TEMP/labborrow-ci.db" ADDR=127.0.0.1:18080 \
+            "$RUNNER_TEMP/labborrow-ci" >"$RUNNER_TEMP/labborrow-ci-server.log" 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for _ in $(seq 1 40); do
+            if curl -fsS --max-time 2 http://127.0.0.1:18080/ >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              echo "::error title=CI server exited::The test server exited before becoming ready."
+              cat "$RUNNER_TEMP/labborrow-ci-server.log"
+              exit 1
+            fi
+            sleep 0.5
+          done
+          if [[ "$ready" != "1" ]]; then
+            echo "::error title=CI server timeout::The test server did not become ready."
+            cat "$RUNNER_TEMP/labborrow-ci-server.log"
+            exit 1
+          fi
+
+          BASE_URL=http://127.0.0.1:18080 bash scripts/acceptance.sh
+
+      - name: Upload test server log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-server-log
+          path: ${{ runner.temp }}/labborrow-ci-server.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  build:
+    name: Build Linux amd64 binary
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+
+      - name: Compile
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags="-s -w" -o dist/labborrow ./cmd/server
+          (cd dist && sha256sum labborrow > labborrow.sha256)
+          file dist/labborrow
+          cat dist/labborrow.sha256
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: labborrow-linux-amd64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to production
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: http://8.163.2.144:8080
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: 8.163.2.144
+      DEPLOY_USER: fantasky
+      DEPLOY_PATH: /home/fantasky/labborrow
+      DEPLOY_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHM3SquAZNO5Vg75XqZvfUTUHi1bg6UI59+80TicOd34
+    steps:
+      - name: Checkout deployment scripts
+        uses: actions/checkout@v4
+
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: labborrow-linux-amd64
+          path: dist
+
+      - name: Install sshpass
+        run: |
+          if ! command -v sshpass >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq sshpass
+          fi
+
+      - name: Configure pinned SSH host key
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s %s\n' "$DEPLOY_HOST" "$DEPLOY_HOST_KEY" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+          cat "$HOME/.ssh/known_hosts"
+
+      - name: Upload and restart on server
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${SSHPASS:-}" ]]; then
+            echo "::error title=Missing deployment secret::Set DEPLOY_SSH_PASSWORD in repository Actions secrets."
+            exit 1
+          fi
+
+          chmod +x dist/labborrow
+          target="${DEPLOY_USER}@${DEPLOY_HOST}"
+
+          # The server's network path hangs with its default sntrup761 KEX, so
+          # pin the widely supported curve25519 KEX. The host key is pinned above.
+          ssh_opts=(
+            -4
+            -o KexAlgorithms=curve25519-sha256
+            -o HostKeyAlgorithms=ssh-ed25519
+            -o StrictHostKeyChecking=yes
+            -o "UserKnownHostsFile=$HOME/.ssh/known_hosts"
+            -o ConnectTimeout=20
+            -o ServerAliveInterval=15
+            -o PreferredAuthentications=password
+            -o PubkeyAuthentication=no
+          )
+          scp_opts=(
+            "${ssh_opts[@]}"
+          )
+
+          echo "Preparing remote directory..."
+          sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "mkdir -p '$DEPLOY_PATH/bin' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && chmod 700 '$DEPLOY_PATH' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs'"
+
+          echo "Uploading binary and deploy helper..."
+          sshpass -e scp "${scp_opts[@]}" dist/labborrow "$target:$DEPLOY_PATH/bin/labborrow.new"
+          sshpass -e scp "${scp_opts[@]}" deploy/remote-deploy.sh "$target:$DEPLOY_PATH/remote-deploy.sh"
+
+          echo "Running remote deploy..."
+          sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "APP_DIR='$DEPLOY_PATH' ADDR=':8080' RELEASE='$GITHUB_SHA' bash '$DEPLOY_PATH/remote-deploy.sh'"
+
+          echo "Remote health check..."
+          sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "curl -fsS --max-time 5 http://127.0.0.1:8080/ >/dev/null && echo REMOTE_HEALTH_OK"
+
+          echo "Public health check (informational)..."
+          public_ok=0
+          for _ in $(seq 1 8); do
+            if curl -fsS --max-time 8 "http://${DEPLOY_HOST}:8080/" >/dev/null 2>&1; then
+              public_ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$public_ok" == "1" ]]; then
+            echo "PUBLIC_HTTP_OK"
+          else
+            echo "::warning title=Public endpoint not reachable::The service is healthy on the host but http://${DEPLOY_HOST}:8080/ is not reachable from this runner. Check the cloud security group/firewall. This warning does not fail the deployment."
+          fi
+
+          {
+            echo "### LabBorrow deployed"
+            echo ""
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Host: \`$DEPLOY_HOST\`"
+            echo "- Remote health: OK"
+            echo "- Public endpoint: http://${DEPLOY_HOST}:8080"
+            echo "- Public reachability from runner: $([[ "$public_ok" == "1" ]] && echo OK || echo blocked/unreachable)"
+            echo "- Release file: \`$DEPLOY_PATH/RELEASE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
