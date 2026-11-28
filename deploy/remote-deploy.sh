@@ -84,7 +84,9 @@ stop_previous() {
 start_binary() {
   local binary="$1"
   cd "$APP_DIR"
-  nohup env ADDR="$ADDR" DB_PATH="$DB_PATH" "$binary" >>"$LOG_FILE" 2>&1 </dev/null &
+  # Close the flock descriptor in the long-running server; otherwise the
+  # server inherits the deployment lock and blocks every later deploy.
+  nohup env ADDR="$ADDR" DB_PATH="$DB_PATH" "$binary" >>"$LOG_FILE" 2>&1 </dev/null 9>&- &
   APP_PID=$!
   printf '%s\n' "$APP_PID" >"$PID_FILE"
   log "started PID $APP_PID from $binary"
