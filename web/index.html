@@ -1,18 +1,25 @@
 <!doctype html>
 <html lang="zh-CN">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b1d22">
   <meta name="description" content="实验设备借用管理系统：设备查询、借用申请、审批、领取与归还。">
-  <title>LabBorrow · 实验设备借用</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Cpath d='M11 7h10M15 7v7l-5 9.5a1.8 1.8 0 0 0 1.5 2.7h9a1.8 1.8 0 0 0 1.5-2.7L17 14V7' fill='none' stroke='%23eafff8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12.5 20h7' stroke='%23eafff8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <title>LabBorrow QUANTA · 实验设备借用</title>
+  <link rel="icon"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Cpath d='M11 7h10M15 7v7l-5 9.5a1.8 1.8 0 0 0 1.5 2.7h9a1.8 1.8 0 0 0 1.5-2.7L17 14V7' fill='none' stroke='%23eafff8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12.5 20h7' stroke='%23eafff8' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
+
 <body>
   <div id="boot-screen" class="boot-screen">
     <div class="boot-mark" aria-hidden="true">
-      <svg viewBox="0 0 32 32" fill="none"><path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg viewBox="0 0 32 32" fill="none">
+        <path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+      </svg>
     </div>
     <span class="boot-word">LabBorrow</span>
     <span class="boot-spinner" aria-label="正在加载"></span>
@@ -26,7 +33,11 @@
 
       <div class="brand brand--light">
         <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" fill="none"><path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6"
+              stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
         </span>
         <span class="brand-text">Lab<span>Borrow</span></span>
       </div>
@@ -44,7 +55,10 @@
         </div>
         <div class="preview-row">
           <span class="preview-icon preview-icon--teal">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M3 12h4l2.3-6 4.2 12 2.3-6H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M3 12h4l2.3-6 4.2 12 2.3-6H21" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
           </span>
           <span class="preview-name">示波器 <small>DS1102Z-E</small></span>
           <span class="preview-meter"><i style="width: 34%"></i></span>
@@ -52,7 +66,10 @@
         </div>
         <div class="preview-row">
           <span class="preview-icon preview-icon--sand">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M5 4h14v13H5zM8 21h8M12 17v4M8.5 8.5h7M8.5 12h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M5 4h14v13H5zM8 21h8M12 17v4M8.5 8.5h7M8.5 12h4" stroke="currentColor" stroke-width="1.7"
+                stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </span>
           <span class="preview-name">万用表 <small>UT61E</small></span>
           <span class="preview-meter"><i style="width: 78%"></i></span>
@@ -60,7 +77,10 @@
         </div>
         <div class="preview-row">
           <span class="preview-icon preview-icon--blue">
-            <svg viewBox="0 0 24 24" fill="none"><path d="m12 3 7 4v10l-7 4-7-4V7l7-4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="m5 7 7 4 7-4M12 11v10" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="m12 3 7 4v10l-7 4-7-4V7l7-4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="m5 7 7 4 7-4M12 11v10" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+            </svg>
           </span>
           <span class="preview-name">3D 打印机 <small>Ender-3</small></span>
           <span class="preview-meter preview-meter--muted"><i style="width: 100%"></i></span>
@@ -90,9 +110,14 @@
             <span class="field-label">用户名</span>
             <span class="input-wrap">
               <span class="input-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.7"/><path d="M5 20c.8-3.5 3.4-5.5 7-5.5s6.2 2 7 5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <svg viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M5 20c.8-3.5 3.4-5.5 7-5.5s6.2 2 7 5.5" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" />
+                </svg>
               </span>
-              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="请输入用户名" maxlength="32" required>
+              <input id="login-username" name="username" type="text" autocomplete="username" placeholder="请输入用户名"
+                maxlength="32" required>
             </span>
           </label>
 
@@ -100,12 +125,25 @@
             <span class="field-label">密码</span>
             <span class="input-wrap">
               <span class="input-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                <svg viewBox="0 0 24 24" fill="none">
+                  <rect x="4" y="10" width="16" height="10" rx="2.5" stroke="currentColor" stroke-width="1.7" />
+                  <path d="M8 10V7.5a4 4 0 0 1 8 0V10M12 14v2.5" stroke="currentColor" stroke-width="1.7"
+                    stroke-linecap="round" />
+                </svg>
               </span>
-              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" maxlength="64" required>
+              <input id="login-password" name="password" type="password" autocomplete="current-password"
+                placeholder="请输入密码" maxlength="64" required>
               <button id="password-toggle" class="input-action" type="button" aria-label="显示密码" data-visible="false">
-                <svg class="eye-open" viewBox="0 0 24 24" fill="none"><path d="M3 12s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.4" stroke="currentColor" stroke-width="1.7"/></svg>
-                <svg class="eye-closed" viewBox="0 0 24 24" fill="none"><path d="m4 4 16 16M9.9 5.4A9.8 9.8 0 0 1 12 5c5.8 0 9 5 9 5a16 16 0 0 1-2.1 2.6M6.2 7.5C4.2 9.2 3 12 3 12s3.2 5 9 5c1.4 0 2.7-.3 3.8-.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg class="eye-open" viewBox="0 0 24 24" fill="none">
+                  <path d="M3 12s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z" stroke="currentColor" stroke-width="1.7"
+                    stroke-linejoin="round" />
+                  <circle cx="12" cy="12" r="2.4" stroke="currentColor" stroke-width="1.7" />
+                </svg>
+                <svg class="eye-closed" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="m4 4 16 16M9.9 5.4A9.8 9.8 0 0 1 12 5c5.8 0 9 5 9 5a16 16 0 0 1-2.1 2.6M6.2 7.5C4.2 9.2 3 12 3 12s3.2 5 9 5c1.4 0 2.7-.3 3.8-.8"
+                    stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </button>
             </span>
           </label>
@@ -115,7 +153,10 @@
           <button id="login-submit" class="button button--primary button--login" type="submit">
             <span class="button-label">进入工作台</span>
             <span class="button-spinner" aria-hidden="true"></span>
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                stroke-linejoin="round" />
+            </svg>
           </button>
         </form>
 
@@ -133,10 +174,14 @@
               <span class="demo-avatar demo-avatar--sand">B</span>
               <span><strong>stu_b</strong><small>学生 · 申请人</small></span>
             </button>
-            <button type="button" class="demo-account demo-account--wide" data-demo-user="admin" data-demo-password="Admin@12345">
+            <button type="button" class="demo-account demo-account--wide" data-demo-user="admin"
+              data-demo-password="Admin@12345">
               <span class="demo-avatar demo-avatar--dark">AD</span>
               <span><strong>admin</strong><small>系统管理员 · 审批与设备维护</small></span>
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M7 17 17 7M9 7h8v8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+                  stroke-linejoin="round" />
+              </svg>
             </button>
           </div>
         </div>
@@ -154,7 +199,11 @@
       <div class="sidebar-top">
         <div class="brand brand--light brand--compact">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none"><path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6"
+                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
           </span>
           <span class="brand-text">Lab<span>Borrow</span></span>
         </div>
@@ -168,7 +217,11 @@
       <div class="sidebar-foot">
         <div class="sidebar-tip">
           <span class="tip-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5.9 1.1.9 1.8V16h5.2v-.3c0-.7.3-1.3.9-1.8A6 6 0 0 0 12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path
+                d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5.9 1.1.9 1.8V16h5.2v-.3c0-.7.3-1.3.9-1.8A6 6 0 0 0 12 3Z"
+                stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </span>
           <div>
             <strong>借用小贴士</strong>
@@ -181,8 +234,12 @@
             <strong id="user-name">—</strong>
             <small id="user-role">—</small>
           </span>
-          <button id="logout-button" class="icon-button icon-button--light" type="button" aria-label="退出登录" title="退出登录">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <button id="logout-button" class="icon-button icon-button--light" type="button" aria-label="退出登录"
+            title="退出登录">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
         </div>
       </div>
@@ -192,7 +249,11 @@
       <header class="topbar">
         <div class="topbar-brand">
           <span class="brand-mark brand-mark--mobile" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none"><path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M11 6h10M15 6v8l-5.6 10.1A1.9 1.9 0 0 0 11 27h10a1.9 1.9 0 0 0 1.6-2.9L17 14V6"
+                stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M12.5 20.5h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </svg>
           </span>
           <span>LabBorrow</span>
         </div>
@@ -208,7 +269,10 @@
           </div>
           <span id="top-role-badge" class="role-badge">STUDENT</span>
           <button id="mobile-logout" class="icon-button topbar-logout" type="button" aria-label="退出登录" title="退出登录">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 8l-4 4 4 4M6 12h10" stroke="currentColor"
+                stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
         </div>
       </header>
@@ -222,4 +286,5 @@
 
   <script src="/app.js" defer></script>
 </body>
+
 </html>

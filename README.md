@@ -169,7 +169,7 @@ rm -f data/labborrow.db data/labborrow.db-wal data/labborrow.db-shm
 │   └── remote-deploy.sh            # 远端安装、健康检查与回滚
 ├── .github/workflows/ci-cd.yml     # GitHub Actions CI/CD
 ├── docs/
-│   ├── ci-cd-course.md             # CI/CD 课程文档（按本项目实现修订）
+│   ├── ci-cd-course.md             # 通用 CI/CD 说明书
 │   ├── acceptance.http             # 手工联调示例
 │   └── screenshots/                # 当前干净种子数据下的页面截图
 ├── Makefile
@@ -216,7 +216,7 @@ BASE_URL=http://127.0.0.1:8090 ./scripts/acceptance.sh
 
 ## CI/CD
 
-工作流文件：[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)。配套课程文档：[docs/ci-cd-course.md](docs/ci-cd-course.md)。
+工作流文件：[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)。通用 CI/CD 说明书：[docs/ci-cd-course.md](docs/ci-cd-course.md)。
 
 ### 触发流程
 
