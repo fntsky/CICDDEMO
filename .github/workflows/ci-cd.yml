@@ -22,10 +22,10 @@ jobs:
       CGO_ENABLED: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true
@@ -90,7 +90,7 @@ jobs:
 
       - name: Upload test server log on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-server-log
           path: ${{ runner.temp }}/labborrow-ci-server.log
@@ -106,10 +106,10 @@ jobs:
       CGO_ENABLED: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: stable
           cache: true
@@ -120,12 +120,14 @@ jobs:
           mkdir -p dist
           CGO_ENABLED=1 GOOS=linux GOARCH=amd64 \
             go build -trimpath -ldflags="-s -w" -o dist/labborrow ./cmd/server
+          gzip -9 -n -c dist/labborrow > dist/labborrow.gz
           (cd dist && sha256sum labborrow > labborrow.sha256)
           file dist/labborrow
+          ls -lh dist/labborrow dist/labborrow.gz
           cat dist/labborrow.sha256
 
       - name: Upload deployment artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: labborrow-linux-amd64
           path: dist/
@@ -137,7 +139,7 @@ jobs:
     needs: build
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     environment:
       name: production
       url: http://8.163.2.144:8080
@@ -151,10 +153,10 @@ jobs:
       DEPLOY_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHM3SquAZNO5Vg75XqZvfUTUHi1bg6UI59+80TicOd34
     steps:
       - name: Checkout deployment scripts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Download build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: labborrow-linux-amd64
           path: dist
@@ -186,10 +188,13 @@ jobs:
           fi
 
           chmod +x dist/labborrow
+          test -s dist/labborrow.gz
           target="${DEPLOY_USER}@${DEPLOY_HOST}"
 
           # The server's network path hangs with its default sntrup761 KEX, so
           # pin the widely supported curve25519 KEX. The host key is pinned above.
+          # The binary is pre-compressed because the runner-to-China link is slow.
+          # GNU timeout prevents a wedged handshake from blocking the job.
           ssh_opts=(
             -4
             -o KexAlgorithms=curve25519-sha256
@@ -198,6 +203,7 @@ jobs:
             -o "UserKnownHostsFile=$HOME/.ssh/known_hosts"
             -o ConnectTimeout=20
             -o ServerAliveInterval=15
+            -o NumberOfPasswordPrompts=1
             -o PreferredAuthentications=password
             -o PubkeyAuthentication=no
           )
@@ -206,19 +212,32 @@ jobs:
           )
 
           echo "Preparing remote directory..."
-          sshpass -e ssh "${ssh_opts[@]}" "$target" \
-            "mkdir -p '$DEPLOY_PATH/bin' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && chmod 700 '$DEPLOY_PATH' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs'"
+          timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "mkdir -p '$DEPLOY_PATH/bin' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && chmod 700 '$DEPLOY_PATH' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && rm -f '$DEPLOY_PATH/bin/labborrow.new' '$DEPLOY_PATH/bin/labborrow.new.gz'"
 
-          echo "Uploading binary and deploy helper..."
-          sshpass -e scp "${scp_opts[@]}" dist/labborrow "$target:$DEPLOY_PATH/bin/labborrow.new"
-          sshpass -e scp "${scp_opts[@]}" deploy/remote-deploy.sh "$target:$DEPLOY_PATH/remote-deploy.sh"
+          echo "Uploading compressed binary and deploy helper..."
+          timeout 420 sshpass -e scp "${scp_opts[@]}" dist/labborrow.gz "$target:$DEPLOY_PATH/bin/labborrow.new.gz"
+          timeout 60 sshpass -e scp "${scp_opts[@]}" deploy/remote-deploy.sh "$target:$DEPLOY_PATH/remote-deploy.sh"
+
+          echo "Verifying and unpacking uploaded binary..."
+          timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "gzip -dc '$DEPLOY_PATH/bin/labborrow.new.gz' > '$DEPLOY_PATH/bin/labborrow.new' && chmod 755 '$DEPLOY_PATH/bin/labborrow.new' && rm -f '$DEPLOY_PATH/bin/labborrow.new.gz'"
+
+          ssh_sha="$(timeout 30 sshpass -e ssh "${ssh_opts[@]}" "$target" "sha256sum '$DEPLOY_PATH/bin/labborrow.new' | cut -d' ' -f1")"
+          local_sha="$(sha256sum dist/labborrow | cut -d' ' -f1)"
+          if [[ "$ssh_sha" != "$local_sha" ]]; then
+            echo "::error title=Binary checksum mismatch::Uploaded binary does not match the built artifact."
+            echo "local=$local_sha remote=$ssh_sha"
+            exit 1
+          fi
+          echo "Uploaded binary checksum verified."
 
           echo "Running remote deploy..."
-          sshpass -e ssh "${ssh_opts[@]}" "$target" \
+          timeout 180 sshpass -e ssh "${ssh_opts[@]}" "$target" \
             "APP_DIR='$DEPLOY_PATH' ADDR=':8080' RELEASE='$GITHUB_SHA' bash '$DEPLOY_PATH/remote-deploy.sh'"
 
           echo "Remote health check..."
-          sshpass -e ssh "${ssh_opts[@]}" "$target" \
+          timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
             "curl -fsS --max-time 5 http://127.0.0.1:8080/ >/dev/null && echo REMOTE_HEALTH_OK"
 
           echo "Public health check (informational)..."
