@@ -142,7 +142,6 @@ jobs:
     timeout-minutes: 25
     environment:
       name: production
-      url: http://8.163.2.144:8080
     concurrency:
       group: production-deploy
       cancel-in-progress: false
@@ -151,6 +150,8 @@ jobs:
       DEPLOY_USER: fantasky
       DEPLOY_PATH: /home/fantasky/labborrow
       DEPLOY_HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHM3SquAZNO5Vg75XqZvfUTUHi1bg6UI59+80TicOd34
+      CLOUDFLARED_VERSION: "2026.11.2"
+      CLOUDFLARED_SHA256: "56f13335143ec0e22772963290683a84a04114a35ec64cbc794a4d39ff9bb8cf"
     steps:
       - name: Checkout deployment scripts
         uses: actions/checkout@v7
@@ -160,6 +161,18 @@ jobs:
         with:
           name: labborrow-linux-amd64
           path: dist
+
+      - name: Prepare cloudflared binary
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --connect-timeout 20 --max-time 180 \
+            -o dist/cloudflared \
+            "https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED_VERSION}/cloudflared-linux-amd64"
+          echo "${CLOUDFLARED_SHA256}  dist/cloudflared" | sha256sum -c -
+          chmod +x dist/cloudflared
+          gzip -9 -n -c dist/cloudflared > dist/cloudflared.gz
+          rm -f dist/cloudflared
+          ls -lh dist/cloudflared.gz
 
       - name: Install sshpass
         run: |
@@ -178,6 +191,7 @@ jobs:
           cat "$HOME/.ssh/known_hosts"
 
       - name: Upload and restart on server
+        id: deploy
         env:
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
         run: |
@@ -213,7 +227,27 @@ jobs:
 
           echo "Preparing remote directory..."
           timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
-            "mkdir -p '$DEPLOY_PATH/bin' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && chmod 700 '$DEPLOY_PATH' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && rm -f '$DEPLOY_PATH/bin/labborrow.new' '$DEPLOY_PATH/bin/labborrow.new.gz'"
+            "mkdir -p '$DEPLOY_PATH/bin' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && chmod 700 '$DEPLOY_PATH' '$DEPLOY_PATH/data' '$DEPLOY_PATH/logs' && rm -f '$DEPLOY_PATH/bin/labborrow.new' '$DEPLOY_PATH/bin/labborrow.new.gz' '$DEPLOY_PATH/bin/cloudflared.new' '$DEPLOY_PATH/bin/cloudflared.gz'"
+
+          echo "Checking installed cloudflared version..."
+          if timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+            "test -x '$DEPLOY_PATH/bin/cloudflared' && '$DEPLOY_PATH/bin/cloudflared' --version 2>/dev/null | grep -q '$CLOUDFLARED_VERSION'"; then
+            echo "cloudflared $CLOUDFLARED_VERSION already installed."
+          else
+            echo "Uploading cloudflared $CLOUDFLARED_VERSION..."
+            timeout 420 sshpass -e scp "${scp_opts[@]}" dist/cloudflared.gz "$target:$DEPLOY_PATH/bin/cloudflared.gz"
+            remote_cf_sha="$(timeout 30 sshpass -e ssh "${ssh_opts[@]}" "$target" "sha256sum '$DEPLOY_PATH/bin/cloudflared.gz' | cut -d' ' -f1")"
+            local_cf_sha="$(sha256sum dist/cloudflared.gz | cut -d' ' -f1)"
+            if [[ "$remote_cf_sha" != "$local_cf_sha" ]]; then
+              echo "::error title=cloudflared upload corrupt::Compressed cloudflared checksum mismatch."
+              echo "local=$local_cf_sha remote=$remote_cf_sha"
+              exit 1
+            fi
+            timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+              "gzip -dc '$DEPLOY_PATH/bin/cloudflared.gz' > '$DEPLOY_PATH/bin/cloudflared.new' && chmod 755 '$DEPLOY_PATH/bin/cloudflared.new' && mv '$DEPLOY_PATH/bin/cloudflared.new' '$DEPLOY_PATH/bin/cloudflared' && rm -f '$DEPLOY_PATH/bin/cloudflared.gz'"
+            timeout 30 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+              "'$DEPLOY_PATH/bin/cloudflared' --version"
+          fi
 
           echo "Uploading compressed binary and deploy helper..."
           timeout 420 sshpass -e scp "${scp_opts[@]}" dist/labborrow.gz "$target:$DEPLOY_PATH/bin/labborrow.new.gz"
@@ -232,36 +266,48 @@ jobs:
           fi
           echo "Uploaded binary checksum verified."
 
-          echo "Running remote deploy..."
-          timeout 180 sshpass -e ssh "${ssh_opts[@]}" "$target" \
+          echo "Running remote deploy and starting TryCloudflare..."
+          timeout 300 sshpass -e ssh "${ssh_opts[@]}" "$target" \
             "APP_DIR='$DEPLOY_PATH' ADDR=':8080' RELEASE='$GITHUB_SHA' bash '$DEPLOY_PATH/remote-deploy.sh'"
 
           echo "Remote health check..."
           timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
             "curl -fsS --max-time 5 http://127.0.0.1:8080/ >/dev/null && echo REMOTE_HEALTH_OK"
 
-          echo "Public health check (informational)..."
+          echo "Reading TryCloudflare public URL..."
+          tunnel_url="$(timeout 30 sshpass -e ssh "${ssh_opts[@]}" "$target" "cat '$DEPLOY_PATH/TRYCLOUDFLARE_URL'")"
+          tunnel_url="$(printf '%s' "$tunnel_url" | tr -d '\r\n')"
+          if [[ ! "$tunnel_url" =~ ^https://[A-Za-z0-9.-]+\.trycloudflare\.com$ ]]; then
+            echo "::error title=Invalid tunnel URL::The remote deploy did not publish a valid TryCloudflare URL: $tunnel_url"
+            exit 1
+          fi
+          echo "TUNNEL_URL=$tunnel_url"
+
+          echo "Public HTTPS health check through Cloudflare..."
           public_ok=0
-          for _ in $(seq 1 8); do
-            if curl -fsS --max-time 8 "http://${DEPLOY_HOST}:8080/" >/dev/null 2>&1; then
+          for _ in $(seq 1 12); do
+            if curl -fsS --max-time 15 "${tunnel_url}/" >/dev/null 2>&1; then
               public_ok=1
               break
             fi
-            sleep 2
+            sleep 3
           done
-          if [[ "$public_ok" == "1" ]]; then
-            echo "PUBLIC_HTTP_OK"
-          else
-            echo "::warning title=Public endpoint not reachable::The service is healthy on the host but http://${DEPLOY_HOST}:8080/ is not reachable from this runner. Check the cloud security group/firewall. This warning does not fail the deployment."
+          if [[ "$public_ok" != "1" ]]; then
+            echo "::error title=TryCloudflare URL not reachable::The app is healthy on the host, but ${tunnel_url} is not reachable from the runner."
+            exit 1
           fi
+          echo "PUBLIC_HTTPS_OK=$tunnel_url"
 
           {
             echo "### LabBorrow deployed"
             echo ""
             echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Public URL: $tunnel_url"
             echo "- Host: \`$DEPLOY_HOST\`"
             echo "- Remote health: OK"
-            echo "- Public endpoint: http://${DEPLOY_HOST}:8080"
-            echo "- Public reachability from runner: $([[ "$public_ok" == "1" ]] && echo OK || echo blocked/unreachable)"
+            echo "- Public HTTPS health: OK"
             echo "- Release file: \`$DEPLOY_PATH/RELEASE\`"
+            echo ""
+            echo "> This is a Cloudflare TryCloudflare quick tunnel for demos. The URL changes if cloudflared restarts, and the tunnel is not a production SLA."
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "tunnel_url=$tunnel_url" >> "$GITHUB_OUTPUT"
