@@ -169,6 +169,7 @@ rm -f data/labborrow.db data/labborrow.db-wal data/labborrow.db-shm
 │   └── remote-deploy.sh            # 远端安装、健康检查与回滚
 ├── .github/workflows/ci-cd.yml     # GitHub Actions CI/CD
 ├── docs/
+│   ├── ci-cd-course.md             # CI/CD 课程文档（按本项目实现修订）
 │   ├── acceptance.http             # 手工联调示例
 │   └── screenshots/                # 当前干净种子数据下的页面截图
 ├── Makefile
@@ -215,7 +216,7 @@ BASE_URL=http://127.0.0.1:8090 ./scripts/acceptance.sh
 
 ## CI/CD
 
-工作流文件：[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)。
+工作流文件：[.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)。配套课程文档：[docs/ci-cd-course.md](docs/ci-cd-course.md)。
 
 ### 触发流程
 
@@ -226,19 +227,23 @@ BASE_URL=http://127.0.0.1:8090 ./scripts/acceptance.sh
 | 推送到 `main` | 以上全部通过后，自动上传二进制并通过 SSH 部署 |
 | 手动 `workflow_dispatch`（main） | 重新执行测试、构建和部署 |
 
-测试任务会用临时 SQLite 启动真实服务，然后运行 `scripts/acceptance.sh` 的 76 项 HTTP 契约检查。构建任务使用 `CGO_ENABLED=1 GOOS=linux GOARCH=amd64` 生成带内嵌前端的 Linux 二进制，并以 artifact 形式传给部署任务。
+测试任务会用临时 SQLite 启动真实服务，然后运行 `scripts/acceptance.sh` 的 76 项 HTTP 契约检查。构建任务使用 `CGO_ENABLED=1 GOOS=linux GOARCH=amd64` 生成带内嵌前端的 Linux 二进制，并以 artifact 形式传给部署任务。部署任务同时下载并校验固定版本的 `cloudflared`，只在远端缺失或版本不符时上传，避免每次重复传输 40 MB 二进制。
 
 ### 部署目标与方式
 
 - 主机：`fantasky@8.163.2.144`
 - 目录：`/home/fantasky/labborrow`
-- 进程：`bin/labborrow`，由 `nohup` 托管，PID 写入 `labborrow.pid`
+- 应用进程：`bin/labborrow`，绑定 `127.0.0.1:8080`，由 `nohup` 托管，PID 写入 `labborrow.pid`
+- 公网入口：Cloudflare Quick Tunnel（TryCloudflare），由 `bin/cloudflared` 托管，PID 写入 `cloudflared.pid`
 - 数据库：`data/labborrow.db`（部署时保留，不覆盖）
-- 日志：`logs/server.log`
+- 日志：`logs/server.log`、`logs/cloudflared.log`
+- 当前临时公网地址：`TRYCLOUDFLARE_URL`
 - 发布标记：`RELEASE`（值为提交 SHA）
 - 部署脚本：[deploy/remote-deploy.sh](deploy/remote-deploy.sh)
 
-部署脚本会先启动新二进制并做本机健康检查；失败时会输出日志并尝试回滚到上一个二进制。公网检查仅作提示：应用在远端正常监听，但公网 8080 是否可达还取决于云厂商安全组/防火墙。
+部署脚本会先启动新二进制并做本机健康检查；失败时会输出日志并尝试回滚到上一个二进制。应用健康后会复用健康的 Quick Tunnel，或在隧道失效时启动新的 Quick Tunnel，并把 HTTPS 地址写入 `TRYCLOUDFLARE_URL`。部署工作流随后从 GitHub Runner 通过该地址执行一次完整的公网 HTTPS 健康检查。
+
+> 应用只监听回环地址 `127.0.0.1:8080`，公网访问统一走 Cloudflare Tunnel；部署机上不需要开放 80 端口，也不需要开放公网入站 Web 端口。TryCloudflare 是临时演示服务，没有生产 SLA，URL 可能在隧道重启后变化，也不支持 SSE 等长连接场景。
 
 ### 必要的 GitHub Secret
 
@@ -248,18 +253,29 @@ BASE_URL=http://127.0.0.1:8090 ./scripts/acceptance.sh
 |---|---|
 | `DEPLOY_SSH_PASSWORD` | SSH 密码。仅由 Actions 部署步骤通过 `sshpass -e` 读取，不写入仓库。 |
 
-SSH 主机公钥在 workflow 中固定（pin），同时固定 `curve25519-sha256` KEX，避免默认 KEX 在当前网络路径上的握手卡顿。公网部署地址为 `http://8.163.2.144:8080`，需要在云安全组放行 TCP 8080。
+SSH 主机公钥在 workflow 中固定（pin），同时固定 `curve25519-sha256` KEX，避免默认 KEX 在当前网络路径上的握手卡顿。密码认证适合课程演示；正式使用建议换成专用 SSH key（在远端限制 command）或 self-hosted runner。
+
+### 查看当前公网地址
+
+部署完成后，地址会显示在对应 GitHub Actions run 的 **Deploy to production** 步骤摘要和日志中，也会写入远端：
+
+```bash
+ssh fantasky@8.163.2.144
+cat ~/labborrow/TRYCLOUDFLARE_URL
+tail -f ~/labborrow/logs/cloudflared.log
+```
 
 ### 手动查看 / 停止远端服务
 
 ```bash
 ssh fantasky@8.163.2.144
 cat ~/labborrow/labborrow.pid
-kill "$(cat ~/labborrow/labborrow.pid)"
+cat ~/labborrow/cloudflared.pid
+kill "$(cat ~/labborrow/labborrow.pid)" "$(cat ~/labborrow/cloudflared.pid)"
 tail -f ~/labborrow/logs/server.log
 ```
 
-> 本项目的部署进程使用 `nohup` + PID 文件，不会在服务器重启后自动拉起。如果需要 systemd、域名或 HTTPS，可在此基础上继续接入。也建议将 SSH 密码认证逐步替换为专用部署密钥。
+> 应用和 cloudflared 都使用 `nohup` + PID 文件，不会在服务器重启后自动拉起。重跑部署 workflow 或手动启动 cloudflared 会得到新的 TryCloudflare 地址。需要稳定域名、自动重启和 TLS 策略时，应改用 Cloudflare Named Tunnel + 自有域名，或 systemd。
 
 ## 本地构建产物
 

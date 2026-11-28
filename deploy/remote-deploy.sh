@@ -4,14 +4,14 @@
 #
 # Environment:
 #   APP_DIR  installation directory (default: $HOME/labborrow)
-#   ADDR     listen address (default: :8080)
+#   ADDR     listen address (default: 127.0.0.1:8080)
 #   DB_PATH  SQLite path (default: $APP_DIR/data/labborrow.db)
 #   RELEASE  optional release identifier recorded next to the PID file
 
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-$HOME/labborrow}"
-ADDR="${ADDR:-:8080}"
+ADDR="${ADDR:-127.0.0.1:8080}"
 DB_PATH="${DB_PATH:-$APP_DIR/data/labborrow.db}"
 RELEASE="${RELEASE:-unknown}"
 

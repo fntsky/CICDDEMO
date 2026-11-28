@@ -139,7 +139,7 @@ jobs:
     needs: build
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     environment:
       name: production
     concurrency:
@@ -234,8 +234,8 @@ jobs:
             "test -x '$DEPLOY_PATH/bin/cloudflared' && '$DEPLOY_PATH/bin/cloudflared' --version 2>/dev/null | grep -q '$CLOUDFLARED_VERSION'"; then
             echo "cloudflared $CLOUDFLARED_VERSION already installed."
           else
-            echo "Uploading cloudflared $CLOUDFLARED_VERSION..."
-            timeout 420 sshpass -e scp "${scp_opts[@]}" dist/cloudflared.gz "$target:$DEPLOY_PATH/bin/cloudflared.gz"
+            echo "Uploading cloudflared $CLOUDFLARED_VERSION (first install; may take a while on slow links)..."
+            timeout 1800 sshpass -e scp "${scp_opts[@]}" dist/cloudflared.gz "$target:$DEPLOY_PATH/bin/cloudflared.gz"
             remote_cf_sha="$(timeout 30 sshpass -e ssh "${ssh_opts[@]}" "$target" "sha256sum '$DEPLOY_PATH/bin/cloudflared.gz' | cut -d' ' -f1")"
             local_cf_sha="$(sha256sum dist/cloudflared.gz | cut -d' ' -f1)"
             if [[ "$remote_cf_sha" != "$local_cf_sha" ]]; then
@@ -250,7 +250,7 @@ jobs:
           fi
 
           echo "Uploading compressed binary and deploy helper..."
-          timeout 420 sshpass -e scp "${scp_opts[@]}" dist/labborrow.gz "$target:$DEPLOY_PATH/bin/labborrow.new.gz"
+          timeout 1200 sshpass -e scp "${scp_opts[@]}" dist/labborrow.gz "$target:$DEPLOY_PATH/bin/labborrow.new.gz"
           timeout 60 sshpass -e scp "${scp_opts[@]}" deploy/remote-deploy.sh "$target:$DEPLOY_PATH/remote-deploy.sh"
 
           echo "Verifying and unpacking uploaded binary..."
@@ -268,7 +268,7 @@ jobs:
 
           echo "Running remote deploy and starting TryCloudflare..."
           timeout 300 sshpass -e ssh "${ssh_opts[@]}" "$target" \
-            "APP_DIR='$DEPLOY_PATH' ADDR=':8080' RELEASE='$GITHUB_SHA' bash '$DEPLOY_PATH/remote-deploy.sh'"
+            "APP_DIR='$DEPLOY_PATH' ADDR='127.0.0.1:8080' RELEASE='$GITHUB_SHA' bash '$DEPLOY_PATH/remote-deploy.sh'"
 
           echo "Remote health check..."
           timeout 60 sshpass -e ssh "${ssh_opts[@]}" "$target" \
