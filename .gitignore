@@ -1,0 +1,11 @@
+# build output
+/bin/
+*.exe
+
+# runtime data (SQLite database, WAL files, local signing secret)
+/data/
+
+# logs / local environment
+*.log
+.env
+.DS_Store

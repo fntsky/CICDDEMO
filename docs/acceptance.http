@@ -1,0 +1,118 @@
+### LabBorrow manual HTTP examples
+### Compatible with VS Code REST Client / JetBrains HTTP Client.
+### Start the server first: make run
+### Paste an accessToken from the login response into @token below.
+
+@host = http://localhost:8080
+@token = PASTE_ACCESS_TOKEN_HERE
+@idempotencyKey = 3f2b6c1e-8a4d-4f6b-9c2e-1d7a5b3f9e21
+
+### 1. Login (student A)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "stu_a",
+  "password": "StuA@12345"
+}
+
+### 1b. Login (admin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "Admin@12345"
+}
+
+### 2. Equipment list (no token -> 401)
+GET {{host}}/api/equipments
+
+### 3. Equipment list
+GET {{host}}/api/equipments?keyword=&status=AVAILABLE&page=1&size=10
+Authorization: Bearer {{token}}
+
+### 3b. Equipment list with an availability window (URL-encode the + sign)
+GET {{host}}/api/equipments?startTime=2026-12-02T14%3A00%3A00%2B08%3A00&endTime=2026-12-02T16%3A00%3A00%2B08%3A00&page=1&size=10
+Authorization: Bearer {{token}}
+
+### 4. Create equipment (admin)
+POST {{host}}/api/equipments
+Authorization: Bearer {{token}}
+Idempotency-Key: {{idempotencyKey}}
+Content-Type: application/json
+
+{
+  "name": "信号发生器",
+  "model": "DG1022Z",
+  "category": "仪器",
+  "totalQuantity": 2,
+  "remark": "B-204"
+}
+
+### 5. Patch equipment (admin)
+PATCH {{host}}/api/equipments/4
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "totalQuantity": 3,
+  "status": "MAINTENANCE"
+}
+
+### 6. Create borrow request (student)
+POST {{host}}/api/borrow-requests
+Authorization: Bearer {{token}}
+Idempotency-Key: borrow-demo-001
+Content-Type: application/json
+
+{
+  "equipmentId": 1,
+  "quantity": 1,
+  "startTime": "2026-12-02T14:00:00+08:00",
+  "endTime": "2026-12-02T16:00:00+08:00",
+  "purpose": "模电实验"
+}
+
+### 7. My requests
+GET {{host}}/api/borrow-requests/me?state=PENDING&page=1&size=10
+Authorization: Bearer {{token}}
+
+### 8. Request detail
+GET {{host}}/api/borrow-requests/1
+Authorization: Bearer {{token}}
+
+### 9. Admin request list
+GET {{host}}/api/borrow-requests?state=PENDING&page=1&size=10
+Authorization: Bearer {{token}}
+
+### 10. Approve
+POST {{host}}/api/borrow-requests/1/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "APPROVED"
+}
+
+### 10b. Reject
+POST {{host}}/api/borrow-requests/1/review
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "decision": "REJECTED",
+  "reason": "同一时段设备已安排校准"
+}
+
+### 11. Pickup
+POST {{host}}/api/borrow-requests/1/pickup
+Authorization: Bearer {{token}}
+
+### 12. Return
+POST {{host}}/api/borrow-requests/1/return
+Authorization: Bearer {{token}}
+
+### 13. Cancel
+POST {{host}}/api/borrow-requests/1/cancel
+Authorization: Bearer {{token}}
